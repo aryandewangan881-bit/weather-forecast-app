@@ -645,16 +645,6 @@ input {
   gap: 0.55rem;
 }
 
-.cache-tag {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.68rem;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 .hero-actions {
   display: flex;
   gap: 0.5rem;

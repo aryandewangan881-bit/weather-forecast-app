@@ -16,7 +16,7 @@ export default function CurrentHero({
   onStepFavorite,
   slideDir = '',
 }) {
-  const { location, current, daily, cached } = data
+  const { location, current, daily } = data
   const today = daily?.[0]
   const mood = skyMood(current.iconKey, current.isDay)
   const placeSub = [location.region, location.country].filter(Boolean).join(', ')
@@ -93,7 +93,6 @@ export default function CurrentHero({
           <h1 className="hero-city">{location.name}</h1>
           <p className="hero-time">
             {formatLocalDate(current.localTime)}
-            {cached && <span className="cache-tag">Cached</span>}
           </p>
         </div>
 
