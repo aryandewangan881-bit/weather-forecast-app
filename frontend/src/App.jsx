@@ -37,6 +37,8 @@ export default function App() {
   const [favorites, setFavorites] = useState([])
   const [history, setHistory] = useState([])
   const [dbOnline, setDbOnline] = useState(true)
+  const [slideDir, setSlideDir] = useState('')
+  const [stageKey, setStageKey] = useState(0)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -126,13 +128,50 @@ export default function App() {
     )
   }
 
-  const matchedFavorite = weather
-    ? favorites.find(
+  const activeFavIndex = weather
+    ? favorites.findIndex(
         (f) =>
           Math.abs(f.latitude - weather.location.latitude) < 0.05 &&
           Math.abs(f.longitude - weather.location.longitude) < 0.05
       )
-    : null
+    : -1
+  const matchedFavorite = activeFavIndex >= 0 ? favorites[activeFavIndex] : null
+
+  const jumpToFavorite = useCallback(
+    async (nextIdx, explicitDir) => {
+      if (!favorites.length) return
+      const wrapped = ((nextIdx % favorites.length) + favorites.length) % favorites.length
+      const target = favorites[wrapped]
+      const dir = explicitDir || (activeFavIndex >= 0 && wrapped < activeFavIndex ? 'left' : 'right')
+      setSlideDir(dir)
+      setStageKey((k) => k + 1)
+      await loadCity(target, { silent: true, track: false })
+    },
+    [favorites, activeFavIndex, loadCity]
+  )
+
+  const stepFavorite = useCallback(
+    (delta) => {
+      if (favorites.length < 2) return
+      const baseIdx = activeFavIndex >= 0 ? activeFavIndex : 0
+      jumpToFavorite(baseIdx + delta, delta > 0 ? 'right' : 'left')
+    },
+    [favorites.length, activeFavIndex, jumpToFavorite]
+  )
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = document.activeElement?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || favorites.length < 2) return
+      if (e.key === 'ArrowRight') {
+        stepFavorite(1)
+      } else if (e.key === 'ArrowLeft') {
+        stepFavorite(-1)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [favorites.length, stepFavorite])
 
   const handleToggleFavorite = async () => {
     if (!weather) return
@@ -203,7 +242,7 @@ export default function App() {
           </div>
         ) : (
           weather && (
-            <>
+            <div key={stageKey} className={`city-stage ${slideDir ? `slide-${slideDir}` : ''}`}>
               <CurrentHero
                 data={weather}
                 unit={unit}
@@ -211,6 +250,11 @@ export default function App() {
                 onToggleFavorite={handleToggleFavorite}
                 onRefresh={() => loadCity(weather.location, { silent: true, track: false })}
                 refreshing={refreshing}
+                favorites={favorites}
+                activeFavIndex={activeFavIndex}
+                onJumpFavorite={(idx) => jumpToFavorite(idx)}
+                onStepFavorite={stepFavorite}
+                slideDir={slideDir}
               />
 
               <HourlyChart hourly={weather.hourly} unit={unit} />
@@ -224,7 +268,7 @@ export default function App() {
               </div>
 
               <MetricsGrid current={weather.current} unit={unit} />
-            </>
+            </div>
           )
         )}
       </main>

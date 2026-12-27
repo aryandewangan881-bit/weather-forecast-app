@@ -1,5 +1,5 @@
-import React from 'react'
-import { Bookmark, BookmarkCheck, Droplets, RefreshCw, Wind } from 'lucide-react'
+import React, { useRef } from 'react'
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Droplets, RefreshCw, Wind } from 'lucide-react'
 import { WeatherIcon } from './WeatherIcon'
 import { formatLocalDate, formatTemp, formatWind, skyMood } from '../utils/formatters'
 
@@ -10,14 +10,83 @@ export default function CurrentHero({
   onToggleFavorite,
   onRefresh,
   refreshing,
+  favorites = [],
+  activeFavIndex = -1,
+  onJumpFavorite,
+  onStepFavorite,
+  slideDir = '',
 }) {
   const { location, current, daily, cached } = data
   const today = daily?.[0]
   const mood = skyMood(current.iconKey, current.isDay)
   const placeSub = [location.region, location.country].filter(Boolean).join(', ')
+  const canSwipe = favorites.length > 1
+
+  const pointerStartX = useRef(null)
+
+  const handlePointerDown = (e) => {
+    if (!canSwipe) return
+    if (e.target.closest('button, a')) return
+    pointerStartX.current = e.clientX
+  }
+
+  const handlePointerUp = (e) => {
+    if (!canSwipe || pointerStartX.current == null) return
+    const dx = e.clientX - pointerStartX.current
+    pointerStartX.current = null
+    if (Math.abs(dx) >= 55) {
+      onStepFavorite(dx < 0 ? 1 : -1)
+    }
+  }
+
+  const handleTouchStart = (e) => {
+    if (!canSwipe) return
+    if (e.target.closest('button, a')) return
+    pointerStartX.current = e.touches[0]?.clientX ?? null
+  }
+
+  const handleTouchEnd = (e) => {
+    if (!canSwipe || pointerStartX.current == null) return
+    const endX = e.changedTouches[0]?.clientX ?? pointerStartX.current
+    const dx = endX - pointerStartX.current
+    pointerStartX.current = null
+    if (Math.abs(dx) >= 50) {
+      onStepFavorite(dx < 0 ? 1 : -1)
+    }
+  }
 
   return (
-    <section className={`hero-panel mood-${mood}`}>
+    <section
+      className={`hero-panel mood-${mood} ${canSwipe ? 'swipeable' : ''} ${slideDir ? `slide-${slideDir}` : ''}`}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => { pointerStartX.current = null }}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      {canSwipe && (
+        <>
+          <button
+            type="button"
+            className="hero-pager prev"
+            onClick={() => onStepFavorite(-1)}
+            aria-label="Previous saved city"
+            title="Previous saved city (←)"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <button
+            type="button"
+            className="hero-pager next"
+            onClick={() => onStepFavorite(1)}
+            aria-label="Next saved city"
+            title="Next saved city (→)"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </>
+      )}
+
       <div className="hero-top">
         <div>
           <p className="hero-place-sub">{placeSub || `${location.latitude.toFixed(2)}°, ${location.longitude.toFixed(2)}°`}</p>
@@ -93,6 +162,23 @@ export default function CurrentHero({
           </div>
         </div>
       </div>
+
+      {canSwipe && (
+        <div className="hero-dots" role="tablist" aria-label="Switch saved city">
+          {favorites.map((fav, idx) => (
+            <button
+              key={fav.id}
+              type="button"
+              role="tab"
+              aria-selected={idx === activeFavIndex}
+              aria-label={`View ${fav.name}`}
+              title={fav.name}
+              className={`hero-dot ${idx === activeFavIndex ? 'active' : ''}`}
+              onClick={() => onJumpFavorite(idx)}
+            />
+          ))}
+        </div>
+      )}
     </section>
   )
 }
