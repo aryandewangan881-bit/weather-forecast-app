@@ -32,6 +32,7 @@ public class OpenMeteoService {
     private static final Pattern GENERAL_POSTAL = Pattern.compile("^\\d{5}$");
     private static final String NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
     private static final String NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
+    private static final String PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
     private static final String INDIA_POST_PINCODE_URL = "https://api.postalpincode.in/pincode/";
 
     private final RestClient restClient;
@@ -198,21 +199,82 @@ public class OpenMeteoService {
             return primary;
         }
 
-        // Open-Meteo misses many small towns/villages; enrich with OpenStreetMap Nominatim
-        List<LocationDto> fallback = searchNominatimText(query, 8);
-        if (fallback.isEmpty()) {
-            return primary;
+        // Photon handles typos & missing spaces cleanly (e.g. "sanfransico", "newyork", "bengluru")
+        List<LocationDto> photon = searchPhoton(query, 8);
+        Map<String, LocationDto> merged = new LinkedHashMap<>();
+
+        // When Open-Meteo has almost no matches, put Photon's ranked global results first
+        if (primary.size() <= 1 && !photon.isEmpty()) {
+            for (LocationDto loc : photon) {
+                merged.putIfAbsent(dedupeKey(loc), loc);
+            }
+            for (LocationDto loc : primary) {
+                merged.putIfAbsent(dedupeKey(loc), loc);
+            }
+        } else {
+            for (LocationDto loc : primary) {
+                merged.putIfAbsent(dedupeKey(loc), loc);
+            }
+            for (LocationDto loc : photon) {
+                merged.putIfAbsent(dedupeKey(loc), loc);
+            }
         }
 
-        Map<String, LocationDto> merged = new LinkedHashMap<>();
-        for (LocationDto loc : primary) {
-            merged.put(dedupeKey(loc), loc);
+        // If still sparse (e.g. small rural villages), enrich with OpenStreetMap Nominatim
+        if (merged.size() < 4) {
+            List<LocationDto> fallback = searchNominatimText(query, 8);
+            for (LocationDto loc : fallback) {
+                merged.putIfAbsent(dedupeKey(loc), loc);
+            }
         }
-        for (LocationDto loc : fallback) {
-            merged.putIfAbsent(dedupeKey(loc), loc);
-        }
+
         List<LocationDto> list = new ArrayList<>(merged.values());
         return list.size() > 10 ? list.subList(0, 10) : list;
+    }
+
+    private List<LocationDto> searchPhoton(String query, int limit) {
+        URI uri = UriComponentsBuilder.fromUriString(PHOTON_SEARCH_URL)
+                .queryParam("q", query)
+                .queryParam("limit", limit)
+                .queryParam("lang", "en")
+                .build()
+                .encode()
+                .toUri();
+
+        try {
+            PhotonResponse payload = restClient.get()
+                    .uri(uri)
+                    .retrieve()
+                    .body(PhotonResponse.class);
+
+            if (payload == null || payload.features() == null) {
+                return List.of();
+            }
+
+            List<LocationDto> list = new ArrayList<>();
+            for (PhotonFeature f : payload.features()) {
+                if (f.geometry() == null || f.geometry().coordinates() == null
+                        || f.geometry().coordinates().size() < 2 || f.properties() == null) {
+                    continue;
+                }
+                double lon = f.geometry().coordinates().get(0);
+                double lat = f.geometry().coordinates().get(1);
+                PhotonProperties p = f.properties();
+                String placeName = pickFirstNonBlank(p.name(), p.city(), p.county(), p.state());
+                if (placeName.isEmpty()) continue;
+                String city = pickFirstNonBlank(p.city());
+                String state = pickFirstNonBlank(p.state(), p.county());
+                String region = (city.isEmpty() || city.equalsIgnoreCase(placeName))
+                        ? state
+                        : (state.isEmpty() || city.equalsIgnoreCase(state) ? city : city + ", " + state);
+                String country = pickFirstNonBlank(p.country());
+                String cc = p.countrycode() == null ? "" : p.countrycode().toUpperCase(Locale.ROOT);
+                list.add(new LocationDto(placeName, region, country, cc, lat, lon, "auto"));
+            }
+            return list;
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 
     private List<LocationDto> searchOpenMeteo(String query) {
@@ -668,6 +730,22 @@ public class OpenMeteoService {
     private record CacheEntry(WeatherResponseDto payload, Instant expiresAt) {}
 
     private record SearchCacheEntry(List<LocationDto> results, Instant expiresAt) {}
+
+    // Internal Photon (typo-tolerant geocoder) mapping records
+    private record PhotonResponse(List<PhotonFeature> features) {}
+
+    private record PhotonFeature(PhotonGeometry geometry, PhotonProperties properties) {}
+
+    private record PhotonGeometry(List<Double> coordinates) {}
+
+    private record PhotonProperties(
+            String name,
+            String city,
+            String county,
+            String state,
+            String country,
+            String countrycode
+    ) {}
 
     // Internal India Post & Nominatim mapping records
     private record IndiaPostResponse(String Status, List<IndiaPostOffice> PostOffice) {}
