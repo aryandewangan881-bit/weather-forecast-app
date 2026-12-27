@@ -277,8 +277,9 @@ input {
 .saved-group {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.55rem;
+  flex-wrap: nowrap;
+  gap: 0.6rem;
+  min-width: 0;
 }
 
 .saved-heading {
@@ -290,7 +291,54 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin-right: 0.25rem;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.slider-track {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.slider-track::-webkit-scrollbar {
+  display: none;
+}
+
+.slider-arrow {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.slider-arrow:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .saved-empty {
@@ -325,6 +373,8 @@ input {
   border-radius: 999px;
   overflow: hidden;
   transition: border-color 0.15s ease;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .place-pill.plain {

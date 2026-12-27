@@ -1,5 +1,58 @@
-import React from 'react'
-import { Bookmark, Clock, Trash2, X } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Bookmark, ChevronLeft, ChevronRight, Clock, Trash2, X } from 'lucide-react'
+
+function SlidingRow({ children, itemCount }) {
+  const trackRef = useRef(null)
+  const [canLeft, setCanLeft] = useState(false)
+  const [canRight, setCanRight] = useState(false)
+
+  const syncArrows = () => {
+    const el = trackRef.current
+    if (!el) return
+    setCanLeft(el.scrollLeft > 4)
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+  }
+
+  useEffect(() => {
+    syncArrows()
+    window.addEventListener('resize', syncArrows)
+    return () => window.removeEventListener('resize', syncArrows)
+  }, [itemCount])
+
+  const slide = (dir) => {
+    const el = trackRef.current
+    if (!el) return
+    el.scrollBy({ left: dir * 240, behavior: 'smooth' })
+  }
+
+  return (
+    <div className="slider-wrap">
+      {canLeft && (
+        <button
+          type="button"
+          className="slider-arrow"
+          onClick={() => slide(-1)}
+          aria-label="Scroll left"
+        >
+          <ChevronLeft size={14} />
+        </button>
+      )}
+      <div className="slider-track" ref={trackRef} onScroll={syncArrows}>
+        {children}
+      </div>
+      {canRight && (
+        <button
+          type="button"
+          className="slider-arrow"
+          onClick={() => slide(1)}
+          aria-label="Scroll right"
+        >
+          <ChevronRight size={14} />
+        </button>
+      )}
+    </div>
+  )
+}
 
 export default function SavedPanel({
   favorites,
@@ -26,7 +79,7 @@ export default function SavedPanel({
         ) : favorites.length === 0 ? (
           <span className="saved-empty">Click &ldquo;Save city&rdquo; to pin places here</span>
         ) : (
-          <div className="pill-row">
+          <SlidingRow itemCount={favorites.length}>
             {favorites.map((fav) => (
               <div
                 key={fav.id}
@@ -50,7 +103,7 @@ export default function SavedPanel({
                 </button>
               </div>
             ))}
-          </div>
+          </SlidingRow>
         )}
       </div>
 
@@ -68,7 +121,7 @@ export default function SavedPanel({
               <Trash2 size={12} />
             </button>
           </span>
-          <div className="pill-row">
+          <SlidingRow itemCount={history.length}>
             {history.map((h) => (
               <button
                 key={h.id}
@@ -79,7 +132,7 @@ export default function SavedPanel({
                 {h.name}
               </button>
             ))}
-          </div>
+          </SlidingRow>
         </div>
       )}
     </section>
