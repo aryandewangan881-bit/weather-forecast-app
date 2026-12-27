@@ -143,7 +143,7 @@ export default function Header({
               onFocus={() => query.trim().length >= 2 && setOpen(true)}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Search any city, town, or village..."
+              placeholder="Search city, village, or 6-digit pincode..."
               aria-label="Search city"
               aria-autocomplete="list"
               aria-expanded={open}

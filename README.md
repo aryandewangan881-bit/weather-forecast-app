@@ -6,7 +6,7 @@ A full-stack weather forecasting web application built with **Java 21+ / Spring 
 
 ## Features
 
-- **Global City Search with Autocomplete:** Search any city, town, or village worldwide via Open-Meteo Geocoding proxied through Spring Boot.
+- **Global City, Village & Indian Pincode Search:** Live autocomplete covering major cities (Open-Meteo Geocoding), small Indian villages & localities (OpenStreetMap Nominatim fallback), and **6-digit Indian pincodes** (India Post API + Nominatim coordinates, e.g., `493221` → `Birgaon`, `Dharsiwa`, `Kurra`, etc.) with keyboard navigation (`↑`/`↓`/`Enter`).
 - **Current Location (GPS):** One-click browser geolocation fetch.
 - **Complete Live Weather Details:**
   - Temperature, *Feels Like*, High / Low, local time, condition label & adaptive sky mood header
