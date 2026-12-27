@@ -190,8 +190,13 @@ input {
   border-bottom: none;
 }
 
-.dropdown-item:hover {
-  background: var(--surface-alt);
+.dropdown-item:hover,
+.dropdown-item.active {
+  background: var(--accent-soft);
+}
+
+.dropdown-error {
+  color: #dc2626;
 }
 
 .muted-icon {
