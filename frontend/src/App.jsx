@@ -1,0 +1,228 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, Loader2 } from 'lucide-react'
+import {
+  clearHistory,
+  deleteFavorite,
+  fetchFavorites,
+  fetchForecast,
+  fetchHistory,
+  saveFavorite,
+} from './api/weatherApi'
+import Header from './components/Header'
+import SavedPanel from './components/SavedPanel'
+import CurrentHero from './components/CurrentHero'
+import HourlyChart from './components/HourlyChart'
+import MetricsGrid from './components/MetricsGrid'
+import DailyForecast from './components/DailyForecast'
+import AirQualityCard from './components/AirQualityCard'
+import SunCycleCard from './components/SunCycleCard'
+
+const DEFAULT_CITY = {
+  name: 'Raipur',
+  region: 'Chhattisgarh',
+  country: 'India',
+  latitude: 21.2514,
+  longitude: 81.6296,
+}
+
+export default function App() {
+  const [unit, setUnit] = useState(() => localStorage.getItem('sp-unit') || 'C')
+  const [theme, setTheme] = useState(() => localStorage.getItem('sp-theme') || 'light')
+  const [weather, setWeather] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [locating, setLocating] = useState(false)
+  const [error, setError] = useState('')
+  const [favorites, setFavorites] = useState([])
+  const [history, setHistory] = useState([])
+  const [dbOnline, setDbOnline] = useState(true)
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    localStorage.setItem('sp-theme', theme)
+  }, [theme])
+
+  useEffect(() => {
+    localStorage.setItem('sp-unit', unit)
+  }, [unit])
+
+  const loadSavedLists = useCallback(async () => {
+    try {
+      const [favs, hist] = await Promise.all([fetchFavorites(), fetchHistory(6)])
+      setFavorites(favs || [])
+      setHistory(hist || [])
+      setDbOnline(true)
+    } catch {
+      setDbOnline(false)
+    }
+  }, [])
+
+  const loadCity = useCallback(
+    async (city, { silent = false, track = true } = {}) => {
+      if (silent) setRefreshing(true)
+      else setLoading(true)
+      setError('')
+
+      try {
+        const data = await fetchForecast({
+          latitude: city.latitude,
+          longitude: city.longitude,
+          name: city.name,
+          region: city.region || '',
+          country: city.country || '',
+          track,
+        })
+        setWeather(data)
+        if (track) loadSavedLists()
+      } catch (err) {
+        setError(err.message || 'Unable to load weather data. Is the Spring Boot backend running on port 8080?')
+      } finally {
+        setLoading(false)
+        setRefreshing(false)
+      }
+    },
+    [loadSavedLists]
+  )
+
+  useEffect(() => {
+    loadSavedLists()
+    loadCity(DEFAULT_CITY, { track: false })
+  }, [loadCity, loadSavedLists])
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setError('Geolocation is not supported in this browser.')
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        await loadCity({
+          name: 'My Location',
+          region: '',
+          country: '',
+          latitude: Number(pos.coords.latitude.toFixed(4)),
+          longitude: Number(pos.coords.longitude.toFixed(4)),
+        })
+        setLocating(false)
+      },
+      () => {
+        setError('Location permission denied. Please search for a city manually.')
+        setLocating(false)
+      },
+      { timeout: 8000 }
+    )
+  }
+
+  const matchedFavorite = weather
+    ? favorites.find(
+        (f) =>
+          Math.abs(f.latitude - weather.location.latitude) < 0.05 &&
+          Math.abs(f.longitude - weather.location.longitude) < 0.05
+      )
+    : null
+
+  const handleToggleFavorite = async () => {
+    if (!weather) return
+    try {
+      if (matchedFavorite) {
+        await deleteFavorite(matchedFavorite.id)
+      } else {
+        await saveFavorite(weather.location)
+      }
+      await loadSavedLists()
+    } catch (err) {
+      setError(err.message || 'Could not update saved cities.')
+    }
+  }
+
+  const handleRemoveFavorite = async (id) => {
+    try {
+      await deleteFavorite(id)
+      await loadSavedLists()
+    } catch (err) {
+      setError(err.message || 'Could not remove city.')
+    }
+  }
+
+  const handleClearHistory = async () => {
+    try {
+      await clearHistory()
+      setHistory([])
+    } catch (err) {
+      setError(err.message || 'Could not clear history.')
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <Header
+        onSelectLocation={(city) => loadCity(city)}
+        onUseCurrentLocation={handleUseCurrentLocation}
+        locating={locating}
+        unit={unit}
+        onToggleUnit={() => setUnit((u) => (u === 'C' ? 'F' : 'C'))}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+      />
+
+      <main className="container main-content">
+        <SavedPanel
+          favorites={favorites}
+          history={history}
+          activeLocation={weather?.location}
+          onSelectLocation={(city) => loadCity(city)}
+          onRemoveFavorite={handleRemoveFavorite}
+          onClearHistory={handleClearHistory}
+          dbOnline={dbOnline}
+        />
+
+        {error && (
+          <div className="error-banner" role="alert">
+            <AlertTriangle size={17} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {loading && !weather ? (
+          <div className="loading-state">
+            <Loader2 size={28} className="spin" />
+            <p>Fetching live forecast...</p>
+          </div>
+        ) : (
+          weather && (
+            <>
+              <CurrentHero
+                data={weather}
+                unit={unit}
+                isFavorite={Boolean(matchedFavorite)}
+                onToggleFavorite={handleToggleFavorite}
+                onRefresh={() => loadCity(weather.location, { silent: true, track: false })}
+                refreshing={refreshing}
+              />
+
+              <HourlyChart hourly={weather.hourly} unit={unit} />
+
+              <div className="grid-main">
+                <DailyForecast daily={weather.daily} unit={unit} />
+                <div className="side-stack">
+                  <AirQualityCard airQuality={weather.airQuality} />
+                  <SunCycleCard localTime={weather.current.localTime} today={weather.daily?.[0]} />
+                </div>
+              </div>
+
+              <MetricsGrid current={weather.current} unit={unit} />
+            </>
+          )
+        )}
+      </main>
+
+      <footer className="footer">
+        <div className="container footer-inner">
+          <span>SkyPulse Weather · Java, Spring Boot, PostgreSQL &amp; React.js</span>
+          <span>Live data powered by Open-Meteo (free public API)</span>
+        </div>
+      </footer>
+    </div>
+  )
+}
