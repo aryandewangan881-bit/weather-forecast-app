@@ -341,7 +341,7 @@ public class OpenMeteoService {
         URI uri = UriComponentsBuilder.fromUriString(NOMINATIM_REVERSE_URL)
                 .queryParam("format", "json")
                 .queryParam("addressdetails", 1)
-                .queryParam("zoom", 14)
+                .queryParam("zoom", 13)
                 .queryParam("lat", lat)
                 .queryParam("lon", lon)
                 .build()
@@ -357,20 +357,20 @@ public class OpenMeteoService {
             if (item != null && item.address() != null) {
                 NominatimAddress addr = item.address();
                 String placeName = pickFirstNonBlank(
-                        addr.village(),
-                        addr.town(),
-                        addr.suburb(),
-                        addr.city(),
-                        item.name(),
-                        addr.state_district(),
-                        addr.county(),
+                        cleanPlaceLabel(addr.village()),
+                        cleanPlaceLabel(addr.town()),
+                        cleanPlaceLabel(addr.suburb()),
+                        cleanPlaceLabel(addr.city()),
+                        cleanPlaceLabel(item.name()),
+                        cleanPlaceLabel(addr.state_district()),
+                        cleanPlaceLabel(addr.county()),
                         "Current Location"
                 );
-                String district = pickFirstNonBlank(addr.state_district(), addr.county(), addr.city());
+                String cityOrDistrict = pickFirstNonBlank(addr.city(), addr.state_district(), addr.county());
                 String state = pickFirstNonBlank(addr.state());
-                String region = (district.isEmpty() || district.equalsIgnoreCase(placeName))
+                String region = (cityOrDistrict.isEmpty() || cityOrDistrict.equalsIgnoreCase(placeName))
                         ? state
-                        : (state.isEmpty() ? district : district + ", " + state);
+                        : (state.isEmpty() || cityOrDistrict.equalsIgnoreCase(state) ? cityOrDistrict : cityOrDistrict + ", " + state);
                 String country = pickFirstNonBlank(addr.country());
                 String cc = addr.country_code() == null ? "" : addr.country_code().toUpperCase(Locale.ROOT);
                 LocationDto resolved = new LocationDto(placeName, region, country, cc, lat, lon, "auto");
@@ -381,6 +381,15 @@ public class OpenMeteoService {
             // Fall through to generic label
         }
         return new LocationDto("Current Location", "", "", "", lat, lon, "auto");
+    }
+
+    /** Strips municipal ward prefixes like "Ward 98 Ameerpet" -> "Ameerpet". */
+    private static String cleanPlaceLabel(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim()
+                .replaceFirst("(?i)^(ward|division|circle)\\s*(no\\.?\\s*)?\\d+\\s*[-:,]?\\s*", "")
+                .trim();
+        return cleaned.isEmpty() ? "" : cleaned;
     }
 
     public WeatherResponseDto getForecast(double lat, double lon, String name, String region, String country) {
