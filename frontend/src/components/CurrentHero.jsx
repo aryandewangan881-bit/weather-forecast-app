@@ -57,7 +57,7 @@ export default function CurrentHero({
 
   return (
     <section
-      className={`hero-panel mood-${mood} ${canSwipe ? 'swipeable' : ''} ${slideDir ? `slide-${slideDir}` : ''}`}
+      className={`hero-panel mood-${mood} ${canSwipe ? 'swipeable' : ''} ${refreshing ? 'is-refreshing' : ''} ${slideDir ? `slide-${slideDir}` : ''}`}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => { pointerStartX.current = null }}
@@ -116,7 +116,7 @@ export default function CurrentHero({
             title="Refresh forecast"
             aria-label="Refresh forecast"
           >
-            <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
+            <RefreshCw size={16} className={refreshing ? 'spin-once' : ''} />
           </button>
         </div>
       </div>

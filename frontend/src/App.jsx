@@ -205,6 +205,29 @@ export default function App() {
     }
   }
 
+  const handleRefresh = async () => {
+    if (!weather || refreshing) return
+    setRefreshing(true)
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 500))
+    try {
+      const data = await fetchForecast({
+        latitude: weather.location.latitude,
+        longitude: weather.location.longitude,
+        name: weather.location.name,
+        region: weather.location.region || '',
+        country: weather.location.country || '',
+        track: false,
+      })
+      await minDelay
+      setWeather(data)
+    } catch (err) {
+      await minDelay
+      setError(err.message || 'Unable to refresh weather data.')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   return (
     <div className="app-shell">
       <Header
@@ -248,7 +271,7 @@ export default function App() {
                 unit={unit}
                 isFavorite={Boolean(matchedFavorite)}
                 onToggleFavorite={handleToggleFavorite}
-                onRefresh={() => loadCity(weather.location, { silent: true, track: false })}
+                onRefresh={handleRefresh}
                 refreshing={refreshing}
                 favorites={favorites}
                 activeFavIndex={activeFavIndex}
