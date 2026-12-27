@@ -12,11 +12,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -26,7 +28,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Service
 public class OpenMeteoService {
 
-    private static final Pattern INDIAN_PINCODE = Pattern.compile("^\\d{6}$");
+    private static final Pattern EMBEDDED_INDIAN_PINCODE = Pattern.compile("\\b([1-9]\\d{5})\\b");
     private static final Pattern GENERAL_POSTAL = Pattern.compile("^\\d{5}$");
     private static final String NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
     private static final String INDIA_POST_PINCODE_URL = "https://api.postalpincode.in/pincode/";
@@ -67,8 +69,14 @@ public class OpenMeteoService {
         }
 
         List<LocationDto> results;
-        if (INDIAN_PINCODE.matcher(cleaned).matches()) {
-            results = searchByIndianPincode(cleaned);
+        Matcher pinMatcher = EMBEDDED_INDIAN_PINCODE.matcher(cleaned);
+        if (pinMatcher.find()) {
+            String pincode = pinMatcher.group(1);
+            String nameHint = cleaned.replace(pincode, " ")
+                    .replaceAll("[,;/\\-]+", " ")
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            results = searchByIndianPincode(pincode, nameHint);
         } else if (GENERAL_POSTAL.matcher(cleaned).matches()) {
             results = searchNominatimPostal(cleaned, null);
         } else {
@@ -85,7 +93,7 @@ public class OpenMeteoService {
         return results;
     }
 
-    private List<LocationDto> searchByIndianPincode(String pincode) {
+    private List<LocationDto> searchByIndianPincode(String pincode, String nameHint) {
         // Resolve exact pincode coordinates via Nominatim
         List<LocationDto> nomCoords = searchNominatimPostal(pincode, "in");
         double fallbackLat = 0.0;
@@ -106,7 +114,14 @@ public class OpenMeteoService {
 
             if (payload != null && payload.length > 0 && "Success".equalsIgnoreCase(payload[0].Status())
                     && payload[0].PostOffice() != null) {
-                List<IndiaPostOffice> offices = payload[0].PostOffice();
+                List<IndiaPostOffice> offices = new ArrayList<>(payload[0].PostOffice());
+
+                // If user typed a village name alongside the pincode (e.g. "kunra 493221"),
+                // rank the closest-matching village in this pincode to the top (handles spellings like Kunra vs Kurra).
+                if (nameHint != null && !nameHint.isBlank()) {
+                    String hintLower = nameHint.toLowerCase(Locale.ROOT);
+                    offices.sort(Comparator.comparingInt(po -> matchRank(po.Name(), hintLower)));
+                }
 
                 // If Nominatim missed the postal code polygon, fall back to district/state coordinates
                 if (!hasCoords && !offices.isEmpty()) {
@@ -149,6 +164,31 @@ public class OpenMeteoService {
             return out.size() > 10 ? out.subList(0, 10) : out;
         }
         return nomCoords;
+    }
+
+    /** Lower score = better match for village hint within a pincode. */
+    private static int matchRank(String candidateName, String hintLower) {
+        if (candidateName == null) return 999;
+        String cand = candidateName.toLowerCase(Locale.ROOT).trim();
+        if (cand.equals(hintLower)) return 0;
+        if (cand.startsWith(hintLower) || hintLower.startsWith(cand)) return 1;
+        if (cand.contains(hintLower) || hintLower.contains(cand)) return 2;
+        return 10 + levenshtein(cand, hintLower);
+    }
+
+    private static int levenshtein(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int[] curr = new int[b.length() + 1];
+            curr[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                curr[j] = Math.min(Math.min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            prev = curr;
+        }
+        return prev[b.length()];
     }
 
     private List<LocationDto> searchByNameWithVillageFallback(String query) {
