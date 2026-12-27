@@ -6,6 +6,7 @@ import {
   fetchFavorites,
   fetchForecast,
   fetchHistory,
+  reverseGeocode,
   saveFavorite,
 } from './api/weatherApi'
 import Header from './components/Header'
@@ -97,13 +98,24 @@ export default function App() {
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        await loadCity({
-          name: 'My Location',
-          region: '',
-          country: '',
-          latitude: Number(pos.coords.latitude.toFixed(4)),
-          longitude: Number(pos.coords.longitude.toFixed(4)),
-        })
+        const latitude = Number(pos.coords.latitude.toFixed(4))
+        const longitude = Number(pos.coords.longitude.toFixed(4))
+        let resolved = { name: '', region: '', country: '', latitude, longitude }
+        try {
+          const place = await reverseGeocode(latitude, longitude)
+          if (place?.name) {
+            resolved = {
+              name: place.name,
+              region: place.region || '',
+              country: place.country || '',
+              latitude,
+              longitude,
+            }
+          }
+        } catch {
+          // Backend /forecast will still fall back to reverse geocoding
+        }
+        await loadCity(resolved)
         setLocating(false)
       },
       () => {

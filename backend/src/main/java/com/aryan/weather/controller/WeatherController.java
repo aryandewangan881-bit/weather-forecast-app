@@ -33,11 +33,19 @@ public class WeatherController {
         return weatherService.searchLocations(query);
     }
 
+    @GetMapping("/reverse")
+    public LocationDto reverse(@RequestParam("lat") double lat, @RequestParam("lon") double lon) {
+        if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) {
+            throw new IllegalArgumentException("Coordinates are out of valid bounds.");
+        }
+        return weatherService.reverseGeocode(lat, lon);
+    }
+
     @GetMapping("/forecast")
     public WeatherResponseDto forecast(
             @RequestParam("lat") double lat,
             @RequestParam("lon") double lon,
-            @RequestParam(value = "name", required = false, defaultValue = "Selected Location") String name,
+            @RequestParam(value = "name", required = false, defaultValue = "") String name,
             @RequestParam(value = "region", required = false, defaultValue = "") String region,
             @RequestParam(value = "country", required = false, defaultValue = "") String country,
             @RequestParam(value = "track", required = false, defaultValue = "true") boolean track
@@ -46,9 +54,21 @@ public class WeatherController {
             throw new IllegalArgumentException("Coordinates are out of valid bounds.");
         }
 
-        WeatherResponseDto response = weatherService.getForecast(lat, lon, name, region, country);
+        String resolvedName = name;
+        String resolvedRegion = region;
+        String resolvedCountry = country;
+        if (resolvedName == null || resolvedName.isBlank()
+                || "My Location".equalsIgnoreCase(resolvedName.trim())
+                || "Selected Location".equalsIgnoreCase(resolvedName.trim())) {
+            LocationDto rev = weatherService.reverseGeocode(lat, lon);
+            resolvedName = rev.name();
+            resolvedRegion = rev.region();
+            resolvedCountry = rev.country();
+        }
+
+        WeatherResponseDto response = weatherService.getForecast(lat, lon, resolvedName, resolvedRegion, resolvedCountry);
         if (track) {
-            historyService.recordSearch(name, region, country, lat, lon);
+            historyService.recordSearch(resolvedName, resolvedRegion, resolvedCountry, lat, lon);
         }
         return response;
     }

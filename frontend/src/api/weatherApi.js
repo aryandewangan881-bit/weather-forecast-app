@@ -23,6 +23,10 @@ export function searchCities(query) {
   return request(`/weather/search?q=${encodeURIComponent(query)}`)
 }
 
+export function reverseGeocode(latitude, longitude) {
+  return request(`/weather/reverse?lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`)
+}
+
 export function fetchForecast({ latitude, longitude, name, region = '', country = '', track = true }) {
   const params = new URLSearchParams({
     lat: String(latitude),

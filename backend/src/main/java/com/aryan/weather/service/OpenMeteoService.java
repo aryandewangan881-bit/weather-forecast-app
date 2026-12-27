@@ -31,6 +31,7 @@ public class OpenMeteoService {
     private static final Pattern EMBEDDED_INDIAN_PINCODE = Pattern.compile("\\b([1-9]\\d{5})\\b");
     private static final Pattern GENERAL_POSTAL = Pattern.compile("^\\d{5}$");
     private static final String NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
+    private static final String NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
     private static final String INDIA_POST_PINCODE_URL = "https://api.postalpincode.in/pincode/";
 
     private final RestClient restClient;
@@ -328,6 +329,58 @@ public class OpenMeteoService {
 
     private static String dedupeKey(LocationDto loc) {
         return String.format(Locale.ROOT, "%s|%.2f,%.2f", loc.name().toLowerCase(Locale.ROOT), loc.latitude(), loc.longitude());
+    }
+
+    public LocationDto reverseGeocode(double lat, double lon) {
+        String cacheKey = String.format(Locale.ROOT, "rev:%.3f,%.3f", lat, lon);
+        SearchCacheEntry cached = searchCache.get(cacheKey);
+        if (cached != null && Instant.now().isBefore(cached.expiresAt()) && !cached.results().isEmpty()) {
+            return cached.results().get(0);
+        }
+
+        URI uri = UriComponentsBuilder.fromUriString(NOMINATIM_REVERSE_URL)
+                .queryParam("format", "json")
+                .queryParam("addressdetails", 1)
+                .queryParam("zoom", 14)
+                .queryParam("lat", lat)
+                .queryParam("lon", lon)
+                .build()
+                .encode()
+                .toUri();
+
+        try {
+            NominatimItem item = restClient.get()
+                    .uri(uri)
+                    .retrieve()
+                    .body(NominatimItem.class);
+
+            if (item != null && item.address() != null) {
+                NominatimAddress addr = item.address();
+                String placeName = pickFirstNonBlank(
+                        addr.village(),
+                        addr.town(),
+                        addr.suburb(),
+                        addr.city(),
+                        item.name(),
+                        addr.state_district(),
+                        addr.county(),
+                        "Current Location"
+                );
+                String district = pickFirstNonBlank(addr.state_district(), addr.county(), addr.city());
+                String state = pickFirstNonBlank(addr.state());
+                String region = (district.isEmpty() || district.equalsIgnoreCase(placeName))
+                        ? state
+                        : (state.isEmpty() ? district : district + ", " + state);
+                String country = pickFirstNonBlank(addr.country());
+                String cc = addr.country_code() == null ? "" : addr.country_code().toUpperCase(Locale.ROOT);
+                LocationDto resolved = new LocationDto(placeName, region, country, cc, lat, lon, "auto");
+                searchCache.put(cacheKey, new SearchCacheEntry(List.of(resolved), Instant.now().plus(Duration.ofHours(1))));
+                return resolved;
+            }
+        } catch (Exception ignored) {
+            // Fall through to generic label
+        }
+        return new LocationDto("Current Location", "", "", "", lat, lon, "auto");
     }
 
     public WeatherResponseDto getForecast(double lat, double lon, String name, String region, String country) {
