@@ -1,5 +1,8 @@
 # SkyPulse — Live Weather Forecasting Platform
 
+- **Live Demo (GitHub Pages):** https://aryandewangan881-bit.github.io/weather-forecast-app/
+  *(Runs standalone in the browser with live Open-Meteo, Photon, India Post & Nominatim APIs + `localStorage` saved cities when hosted statically; connects to the Spring Boot + PostgreSQL backend locally or when `VITE_API_BASE` is configured.)*
+
 A full-stack weather forecasting web application built with **Java 21+ / Spring Boot**, **PostgreSQL**, and **React.js (Vite)**, powered by the free **Open-Meteo** APIs (live global weather, 24-hour & 7-day forecasts, geocoding search, and Air Quality Index — no API key required).
 
 ---
